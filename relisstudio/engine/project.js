@@ -91,7 +91,7 @@
     const keys = Object.keys(a);
     return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameJSON(a[key], b[key]));
   };
-  async function unpack(file, kit) {
+  async function unpack(file, kit, frameKits) {
     if (!file.size || file.size > MAX_PROJECT) throw Error('This project file is empty or exceeds the project size limit.');
     let p;
     try { p = JSON.parse(await file.text()); } catch { throw Error('This is not a readable Relis project file.'); }
@@ -105,6 +105,7 @@
       fields[key] = p.fields[key];
     }
     if (!kit.rarities.some((r) => r.id === fields.rarity) || !kit.finishes.some((f) => f.id === fields.finish)) throw Error('This kit is missing the project’s rarity or finish.');
+    kit = frameKits?.get(fields.rarity) ?? kit;
     const align = p.typography?.align;
     if (!['template', 'left', 'center', 'right'].includes(align)) throw Error('Invalid project text alignment.');
     const draft = { id: p.id, createdAt: p.createdAt, fields, transform: checkedNumbers(p.transform, bounds(kit)),

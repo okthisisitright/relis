@@ -7,9 +7,10 @@
   const number = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
   const back = [], forward = [];
   const zoomSteps = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5];
-  const tabs = ['design', 'collection', 'output'];
+  const tabs = ['design', 'output'];
+  const frameKits = new Map();
   let kit, state, transaction, drag, busy = false, previewFrame, rulerFrame, toastTimer, thumbURL, thumbArt;
-  let activeTab = 'design', zoomIndex = 3, guides = true, light = 0, nameShown = false, tagsShown = false;
+  let activeTab = 'design', zoomIndex = 3, guides = true, nameShown = false;
   let lastProofWidth = 0, artProblem = '', stageDepth = 0, cleanState;
 
   function notify(message, error = false) {
@@ -49,33 +50,24 @@
     if (!state || previewFrame) return;
     previewFrame = requestAnimationFrame(() => {
       previewFrame = 0;
-      C.render(ctx, kit, state, { finish: $('finish-preview').checked, light, maskGuide: Boolean(drag) && guides });
+      C.render(ctx, kit, state, { maskGuide: Boolean(drag) && guides });
     });
   }
   const updateValue = (id, value) => { if ($(id).value !== String(value)) $(id).value = value; };
   function sync() {
     if (!state) return;
-    for (const [key, value] of Object.entries(state.fields)) if ($(`field-${key}`)) updateValue(`field-${key}`, value);
+    syncFrame();
+    updateValue('field-name', state.fields.name);
     for (const [key, value] of Object.entries(state.transform)) updateValue(`art-${key}`, value);
-    for (const [key, value] of Object.entries(state.typography)) updateValue(`type-${key}`, value);
     updateValue('scale-range', state.transform.scale);
     const f = state.fields;
-    const rarity = kit.rarities.find((item) => item.id === f.rarity);
-    const finish = kit.finishes.find((item) => item.id === f.finish);
-    for (const [group, selected] of [['rarities', rarity.id], ['finishes', finish.id]]) {
-      for (const button of $(group).children) {
-        const active = button.dataset.id === selected;
-        button.setAttribute('aria-checked', String(active)); button.tabIndex = active ? 0 : -1;
-      }
+    for (const button of $('rarities').children) {
+      const active = button.dataset.id === f.rarity;
+      button.setAttribute('aria-checked', String(active)); button.tabIndex = active ? 0 : -1;
     }
-    $('rarity-name').textContent = rarity.name;
-    $('rarity-id').textContent = rarity.id;
-    $('finish-note').textContent = finish.palette?.length ? `${finish.description || finish.name} Preview effect is not baked into the PNG.` : 'Finish is recorded as metadata; the effect is preview-only.';
     $('doc-label').textContent = f.name.trim() ? `${f.name.trim()}${state.art?.sample ? '  /  Sample' : ''}` : 'Untitled card';
-    $('collection-path').textContent = [f.collection.trim() || 'Unfiled', f.subcollection.trim(), f.series.trim(), f.edition.trim()].filter(Boolean).join(' / ');
-    $('card-id').textContent = state.id; $('finish-id').textContent = f.finish; $('created-at').textContent = state.createdAt;
+    $('card-id').textContent = state.id; $('category-id').textContent = kit.label; $('created-at').textContent = state.createdAt;
     fieldError('field-name', 'name-error', nameShown ? P.nameError(state) : '');
-    fieldError('field-tags', 'tags-error', tagsShown ? P.tagError(f.tags) : '');
     $('art-error').textContent = artProblem; $('art-error').hidden = !artProblem;
 
     const art = state.art;
@@ -105,6 +97,18 @@
     $('redo').disabled = busy || !forward.length;
     $('zoom-out').disabled = zoomIndex === 0; $('zoom-in').disabled = zoomIndex === zoomSteps.length - 1;
     queueRender();
+  }
+  function syncFrame() {
+    const next = frameKits.get(state.fields.rarity);
+    if (next === kit && canvas.dataset.category === next.id) return;
+    kit = next; canvas.dataset.category = kit.id;
+    if (canvas.width !== kit.width || canvas.height !== kit.height) { canvas.width = kit.width; canvas.height = kit.height; }
+    $('dimensions').textContent = `${number.format(kit.width)} × ${number.format(kit.height)} px`;
+    $('template-label').textContent = `${kit.label} frame`;
+    $('template-version').textContent = kit.version;
+    for (const [key, [min, max]] of Object.entries(P.bounds(kit))) { $(`art-${key}`).min = min; $(`art-${key}`).max = max; }
+    $('proof').style.setProperty('--checker-clip', `inset(2.5% 4% ${100 * (kit.height - kit.artwork.bounds.height) / kit.height}% 4%)`);
+    dimensions();
   }
   function edit(next, refresh = true) {
     if (state === next) return;
@@ -150,7 +154,7 @@
   function dimensions() {
     if (!kit) return;
     const viewport = $('viewport');
-    const fit = Math.max(95, Math.min(viewport.clientWidth - 85, viewport.clientHeight * 0.701 * kit.width / kit.height, 635));
+    const fit = Math.max(95, Math.min(viewport.clientWidth - 85, viewport.clientHeight * 0.701 * kit.width / kit.height, 435));
     const w = Math.round(fit * zoomSteps[zoomIndex]);
     const atCenter = viewport.scrollWidth - viewport.clientWidth > 1 || viewport.scrollHeight - viewport.clientHeight > 1;
     if (w !== lastProofWidth) {
@@ -206,9 +210,6 @@
   canvas.addEventListener('pointermove', (event) => {
     if (!state) return;
     const p = point(event);
-    if ($('finish-preview').checked && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      light = (p.x / kit.width) * 2 - 1; queueRender();
-    }
     if (drag && event.pointerId === drag.pointer) {
       const next = nudge(drag.before.transform, p.x - drag.x, p.y - drag.y);
       if (!P.sameJSON(state.transform, next)) {
@@ -217,7 +218,6 @@
       }
     }
   });
-  canvas.addEventListener('pointerleave', () => { light = 0; queueRender(); });
   canvas.addEventListener('pointerup', (event) => { if (drag?.pointer === event.pointerId) cancelDrag(true); });
   canvas.addEventListener('pointercancel', () => cancelDrag(false));
   canvas.addEventListener('lostpointercapture', () => cancelDrag(false));
@@ -253,20 +253,12 @@
     element.addEventListener('change', finishNumber);
     element.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); finishNumber(); } });
   }
-  P.fieldsList.forEach((key) => {
-    const input = $(`field-${key}`);
-    if (!input) return;
-    input.addEventListener('input', () => {
-      if (!state || busy) return;
-      if (key === 'tags') tagsShown = true;
-      live(input.id, { ...state, fields: { ...state.fields, [key]: input.value } });
-    });
-    input.addEventListener('blur', endEdit);
+  $('field-name').addEventListener('input', (event) => {
+    if (state && !busy) live('field-name', { ...state, fields: { ...state.fields, name: event.target.value } });
   });
+  $('field-name').addEventListener('blur', endEdit);
   for (const key of ['scale', 'x', 'y', 'rotation']) bindNumber($(`art-${key}`), 'transform', key, () => P.bounds(kit)[key]);
   bindNumber($('scale-range'), 'transform', 'scale', () => P.bounds(kit).scale);
-  for (const key of ['size', 'x', 'y']) bindNumber($(`type-${key}`), 'typography', key, () => P.typeBounds[key]);
-  $('type-align').addEventListener('change', () => { if (state && !busy) apply({ ...state, typography: { ...state.typography, align: $('type-align').value } }); });
 
   function radioGroup(group, items, create, select) {
     items.forEach((item, index) => {
@@ -285,11 +277,11 @@
   }
   function setRarity(item) {
     if (busy || state.fields.rarity === item.id) return;
-    const current = kit.rarities.find((rarity) => rarity.id === state.fields.rarity);
-    const followDefault = current.defaultFinish === state.fields.finish;
-    apply({ ...state, fields: { ...state.fields, rarity: item.id, finish: followDefault ? item.defaultFinish : state.fields.finish } });
+    const next = frameKits.get(item.id);
+    // Preserve the artist's position; clamp only if it exceeded the new native size.
+    apply({ ...state, fields: { ...state.fields, rarity: item.id, finish: item.defaultFinish },
+      transform: { ...state.transform, x: C.clamp(state.transform.x, -next.width, next.width), y: C.clamp(state.transform.y, -next.height, next.height) } });
   }
-  function setFinish(item) { if (!busy && state.fields.finish !== item.id) apply({ ...state, fields: { ...state.fields, finish: item.id } }); }
 
   function setBusy(value, label = '') {
     busy = value; $('workspace').setAttribute('aria-busy', String(value));
@@ -313,9 +305,6 @@
   function badInput() {
     if (P.nameError(state)) {
       nameShown = true; tabTo(0); sync(); $('field-name').focus(); return true;
-    }
-    if (P.tagError(state.fields.tags)) {
-      tagsShown = true; tabTo(1); sync(); $('field-tags').focus(); return true;
     }
     return false;
   }
@@ -356,7 +345,7 @@
       show(`Valid Relis PNG · ${number.format(result.width)} × ${number.format(result.height)} px`, result.metadata);
     }, undefined, (error) => show(error.message));
   }
-  function resetErrors() { nameShown = false; tagsShown = false; artProblem = ''; }
+  function resetErrors() { nameShown = false; artProblem = ''; }
   async function importArt(file) {
     artProblem = '';
     await job(async () => {
@@ -374,7 +363,7 @@
   }
   useFile('art-input', importArt);
   useFile('project-input', (file) => job(async () => {
-    const opened = await P.unpack(file, kit);
+    const opened = await P.unpack(file, kit, frameKits);
     resetErrors(); apply(opened); cleanState = opened; tabTo(0); zoom(3);
     notify('Project opened. Its original card ID was preserved.');
   }));
@@ -392,11 +381,11 @@
     guides = !guides; $('guides').setAttribute('aria-pressed', String(guides));
     $('stage').classList.toggle('no-guides', !guides); queueRulers(); queueRender();
   });
-  $('finish-preview').addEventListener('change', () => { light = 0; queueRender(); });
   $('reset-art').addEventListener('click', () => apply({ ...state, transform: P.transform() }));
   $('remove-art').addEventListener('click', () => { artProblem = ''; apply({ ...state, art: null, transform: P.transform() }); });
   $('reset-card').addEventListener('click', () => {
-    resetErrors(); apply({ ...P.blank(kit), id: state.id, createdAt: state.createdAt });
+    resetErrors(); const blank = P.blank(kit);
+    apply({ ...blank, fields: { ...blank.fields, rarity: state.fields.rarity }, id: state.id, createdAt: state.createdAt });
     notify('Composition reset. Undo restores the previous draft.');
   });
   $('new-card').addEventListener('click', () => {
@@ -412,12 +401,12 @@
   function theme(next) {
     const paper = next === 'paper';
     document.documentElement.dataset.theme = next;
-    $('theme-label').textContent = paper ? 'Paper' : 'Night';
+    $('theme-label').textContent = paper ? 'Paper' : 'Stormglass';
     $('theme-icon').setAttribute('href', paper ? '#i-sun' : '#i-moon');
-    $('theme').setAttribute('aria-label', `Switch to ${paper ? 'Night' : 'Paper'} theme`);
+    $('theme').setAttribute('aria-label', `Switch to ${paper ? 'Stormglass' : 'Paper'} theme`);
     try { localStorage.setItem('relis.studio.theme', next); } catch { /* Preference is optional on file URLs. */ }
   }
-  $('theme').addEventListener('click', () => theme(document.documentElement.dataset.theme === 'paper' ? 'night' : 'paper'));
+  $('theme').addEventListener('click', () => theme(document.documentElement.dataset.theme === 'paper' ? 'stormglass' : 'paper'));
   try { if (localStorage.getItem('relis.studio.theme') === 'paper') theme('paper'); } catch { /* Private mode can disable storage. */ }
 
   const fileDrag = (event) => Array.from(event.dataTransfer?.types || []).includes('Files');
@@ -454,32 +443,22 @@
   async function boot() {
     try {
       await Promise.all([document.fonts.load('400 14px "Studio Sans"'), document.fonts.load('650 32px "Studio Sans"'), document.fonts.load('12px "Studio Mono"')]);
-      kit = await C.loadKit(globalThis.RelisTemplate);
-      canvas.width = kit.width; canvas.height = kit.height;
-      $('dimensions').textContent = `${number.format(kit.width)} × ${number.format(kit.height)} px`;
-      $('template-label').textContent = [kit.label, kit.kitLabel].filter(Boolean).join(' / ');
-      $('template-version').textContent = kit.version;
+      $('brand-logo').src = globalThis.RelisRaster.logo;
+      const loaded = await Promise.all(globalThis.RelisCategories.map(C.loadKit));
+      for (const frame of loaded) frameKits.set(frame.id, frame);
+      kit = loaded[0];
       radioGroup('rarities', kit.rarities, (btn, item) => {
-        btn.className = 'rarity'; const img = document.createElement('img'); img.src = item.emblem; img.alt = ''; btn.append(img);
+        btn.className = 'rarity'; const img = document.createElement('img'); img.src = item.frame; img.alt = ''; img.draggable = false;
+        const label = document.createElement('span'); label.textContent = item.name; btn.append(img, label);
       }, setRarity);
-      radioGroup('finishes', kit.finishes, (btn, item) => { btn.className = 'finish-option'; btn.textContent = item.name; }, setFinish);
-      for (const [key, [min, max]] of Object.entries(P.bounds(kit))) { $(`art-${key}`).min = min; $(`art-${key}`).max = max; }
-      let starting = P.blank(kit);
-      if (kit.images.sample) {
-        const image = kit.images.sample;
-        const sampleCanvas = document.createElement('canvas'); sampleCanvas.width = image.naturalWidth; sampleCanvas.height = image.naturalHeight;
-        sampleCanvas.getContext('2d').drawImage(image, 0, 0);
-        const blob = await C.encodeCanvas(sampleCanvas);
-        const art = { image: await C.loadBlob(blob), blob, name: kit.sample.fileName || 'sample.png', sample: true };
-        const sampleFields = Object.fromEntries(P.fieldsList.filter((key) => typeof kit.sample[key] === 'string').map((key) => [key, kit.sample[key]]));
-        if (!kit.rarities.some((item) => item.id === sampleFields.rarity)) delete sampleFields.rarity;
-        if (!kit.finishes.some((item) => item.id === sampleFields.finish)) delete sampleFields.finish;
-        starting = { ...starting, fields: { ...starting.fields, ...sampleFields }, art };
-      }
-      state = starting; cleanState = state;
+      const sample = globalThis.RelisSample;
+      const image = await C.loadImage(sample.image);
+      const sampleCanvas = document.createElement('canvas'); sampleCanvas.width = image.naturalWidth; sampleCanvas.height = image.naturalHeight;
+      sampleCanvas.getContext('2d').drawImage(image, 0, 0);
+      const blob = await C.encodeCanvas(sampleCanvas);
+      const art = { image: await C.loadBlob(blob), blob, name: sample.fileName, sample: true };
+      state = P.blank(kit); state = { ...state, fields: { ...state.fields, name: sample.name, rarity: 'ssr' }, art }; cleanState = state;
       $('proof').hidden = false;
-      const b = kit.artwork.bounds;
-      $('proof').style.setProperty('--checker-clip', `inset(${100*b.y/kit.height}% ${100*(kit.width-b.x-b.width)/kit.width}% ${100*(kit.height-b.y-b.height)/kit.height}% ${100*b.x/kit.width}%)`);
       setBusy(false); dimensions();
     } catch (error) {
       $('doc-label').textContent = 'Template unavailable'; $('stage-message').textContent = `Could not open the template. ${error.message}`;

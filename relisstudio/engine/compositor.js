@@ -22,12 +22,61 @@
     return box && ['x', 'y', 'width', 'height'].every((key) => Number.isFinite(box[key])) &&
       box.x >= 0 && box.y >= 0 && box.width > 0 && box.height > 0 && box.x + box.width <= width && box.y + box.height <= height;
   }
+  // The connected transparent interior is the art window, not every transparent pixel in the file.
+  // This excludes transparent outer corners and detached decoration holes. A two-pixel overlap
+  // lets the original antialiased edge of the frame composite naturally over the inserted art.
+  function productionLayers(image, kit) {
+    const { width, height, artwork, nameplate } = kit;
+    const frame = document.createElement('canvas'); frame.width = width; frame.height = height;
+    const g = frame.getContext('2d', { willReadFrequently: true });
+    g.drawImage(image, 0, 0);
+    const source = g.getImageData(0, 0, width, height).data;
+    const minX = 16, maxX = width - 17, minY = 16, maxY = artwork.bounds.height - 1;
+    const center = Math.floor(maxY / 2) * width + Math.floor(width / 2);
+    const seen = new Uint8Array(width * height);
+    const queue = new Int32Array(width * height);
+    let head = 0, tail = 0;
+    function visit(p) {
+      if (!seen[p] && source[p * 4 + 3] < 170) { seen[p] = 1; queue[tail++] = p; }
+    }
+    visit(center);
+    while (head < tail) {
+      const p = queue[head++], x = p % width, y = Math.floor(p / width);
+      if (x > minX) visit(p - 1);
+      if (x < maxX) visit(p + 1);
+      if (y > minY) visit(p - width);
+      if (y < maxY) visit(p + width);
+    }
+    if (tail < width * height * 0.2) throw Error(`${kit.label} does not have a connected transparent artwork window.`);
+    const mask = document.createElement('canvas'); mask.width = width; mask.height = height;
+    const m = mask.getContext('2d'); const opaque = m.createImageData(width, height);
+    // Keep unexpanded membership available for precise artwork hit testing.
+    for (let i = 0; i < tail; i++) {
+      const p = queue[i];
+      opaque.data[p * 4 + 3] = 255;
+      if (seen[p - 1] && seen[p + 1] && seen[p - width] && seen[p + width]) continue;
+      for (const offset of [-2, -1, 0, 1, 2, -2 * width, -width, width, 2 * width, -width - 1, -width + 1, width - 1, width + 1]) {
+        opaque.data[(p + offset) * 4 + 3] = 255;
+      }
+    }
+    m.putImageData(opaque, 0, 0);
+    if (nameplate.backing) {
+      g.globalCompositeOperation = 'destination-over';
+      g.fillStyle = nameplate.color;
+      g.fill(new Path2D(nameplate.backing));
+      g.globalCompositeOperation = 'source-over';
+    }
+    const patch = nameplate.patch;
+    g.fillStyle = nameplate.color; g.fillRect(patch.x, patch.y, patch.width, patch.height);
+    return { frame, mask, hitPixels: seen };
+  }
   async function loadKit(kit) {
     const { version, width, height, artwork, emblem, text, rarities, finishes } = kit;
     const validId = (id) => typeof id === 'string' && RelisPNG.identifier.test(id);
     if (!validId(version) || ![width, height].every((n) => Number.isInteger(n) && n > 0 && n <= 4096) ||
-      !validBox(artwork?.bounds, width, height) || !validBox(emblem, width, height)) throw Error('The template size, version, or geometry is invalid.');
-    for (const spec of [text?.name, text?.description, ...(text?.mark ? [text.mark] : [])]) {
+      !validBox(artwork?.bounds, width, height) || (emblem && !validBox(emblem, width, height)) ||
+      (artwork.fromFrame && !validBox(kit.nameplate?.patch, width, height))) throw Error('The template size, version, or geometry is invalid.');
+    for (const spec of [text?.name, ...(text?.description ? [text.description] : []), ...(text?.mark ? [text.mark] : [])]) {
       if (!validBox(spec?.box, width, height) || !Number.isFinite(spec.size) || !(spec.minSize > 0) || spec.minSize > spec.size ||
         !Number.isInteger(spec.lines) || spec.lines < 1 || !['left', 'center', 'right'].includes(spec.align) || !spec.family) {
         throw Error('The template has invalid type settings.');
@@ -48,7 +97,7 @@
     }
     const [images, badges] = await Promise.all([
       Promise.all([...paths].map(async ([name, promise]) => [name, await promise])),
-      Promise.all(rarities.map(async (rarity) => [rarity.id, await loadImage(safeAsset(rarity.emblem))])),
+      Promise.all(emblem ? rarities.filter((rarity) => rarity.emblem).map(async (rarity) => [rarity.id, await loadImage(safeAsset(rarity.emblem))]) : []),
       ...(kit.fonts ?? []).map(async ({ family, source, weight = 'normal', style = 'normal' }) => {
         const face = new FontFace(family, `url(${safeAsset(source, true)})`, { weight, style });
         document.fonts.add(await face.load());
@@ -60,10 +109,11 @@
       (assets.mask && (assets.mask.naturalWidth !== width || assets.mask.naturalHeight !== height))) {
       throw Error('The frame and alpha mask must match the configured native dimensions.');
     }
-    const scratch = document.createElement('canvas');
-    scratch.width = width; scratch.height = height;
+    const prepared = artwork.fromFrame ? productionLayers(assets.frame, kit) : null;
+    if (prepared) Object.assign(assets, { frame: prepared.frame, mask: prepared.mask });
+    const scratch = document.createElement('canvas'); scratch.width = width; scratch.height = height;
     return { ...kit, rarities: [...rarities].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
-      clip, images: assets, badges: new Map(badges), scratch };
+      clip, images: assets, hitPixels: prepared?.hitPixels, badges: new Map(badges), scratch };
   }
   function rowsFor(ctx, text, width) {
     const lines = [];
@@ -118,7 +168,8 @@
     const side = align === 'center' ? measure / 2 : align === 'right' ? measure : 0;
     const x = box.x + padding + clamp(anchor + (overrides.x ?? 0), side, width - measure + side);
     const stride = size * lineHeight;
-    const y = box.y + padding + clamp(overrides.y ?? 0, 0, Math.max(0, height - lines.length * stride));
+    const gap = Math.max(0, height - lines.length * stride);
+    const y = box.y + padding + (spec.verticalAlign === 'middle' ? gap / 2 : clamp(overrides.y ?? 0, 0, gap));
     lines.forEach((line, i) => ctx.fillText(line, x, y + (i + 0.5) * stride, width));
     ctx.restore();
   }
@@ -155,8 +206,8 @@
       const w = badge.naturalWidth * ratio, h = badge.naturalHeight * ratio;
       ctx.drawImage(badge, e.x + (e.width - w) / 2, e.y + (e.height - h) / 2, w, h);
     }
-    drawText(ctx, composition.fields.name, kit.text.name, composition.typography);
-    drawText(ctx, composition.fields.description, kit.text.description, composition.typography);
+    drawText(ctx, composition.fields.name.trim(), kit.text.name, kit.nameplate ? undefined : composition.typography);
+    if (kit.text.description) drawText(ctx, composition.fields.description, kit.text.description, composition.typography);
     if (kit.text.mark) drawText(ctx, kit.text.mark.value, kit.text.mark);
     const finish = preview.finish && kit.finishes.find((item) => item.id === composition.fields.finish);
     if (finish?.palette?.length >= 2) {
@@ -166,13 +217,14 @@
       ctx.save(); ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = light;
       ctx.fillRect(0, 0, width, height); ctx.restore();
     }
-    if (preview.maskGuide) {
+    if (preview.maskGuide && !kit.hitPixels) {
       ctx.save(); ctx.strokeStyle = '#f5ac78'; ctx.lineWidth = 2; ctx.setLineDash([8, 9]);
       ctx.stroke(kit.clip); ctx.restore();
     }
   }
   function insideArtwork(ctx, kit, x, y) {
     if (!ctx.isPointInPath(kit.clip, x, y, kit.artwork.fillRule === 'evenodd' ? 'evenodd' : 'nonzero')) return false;
+    if (kit.hitPixels) return Boolean(kit.hitPixels[Math.floor(y) * kit.width + Math.floor(x)]);
     if (!kit.images.mask) return true;
     if (!kit.hitMask) {
       const helper = document.createElement('canvas');

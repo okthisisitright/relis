@@ -1,27 +1,17 @@
 # Relis Studio
 
-Relis Studio is an offline desktop browser editor for Relis collectible cards. The temporary proofing kit has one universal frame, seven rarity emblems, four surface finishes and one editable sample card. The Android app is out of scope; the [PNG contract](docs/metadata.md) is ready for its importer.
+An offline desktop editor for making Relis collectible cards. The Studio opens in **Stormglass**, a cloud-blue workspace with a large card viewer. The header uses the supplied holographic Relis wordmark. **Paper** remains available from the theme switch.
 
-## Open the editor
+## Make a card
 
-1. Download the repository ([ZIP](https://github.com/okthisisitright/relis/archive/refs/heads/main.zip)) and extract it. Keep the files in `relisstudio/` together.
-2. Double-click `relisstudio/index.html`. Start with a current desktop browser such as Chrome or Edge. No server, installation, account or internet connection is needed.
-3. Replace the sample artwork or choose **New card**. Pick or drop a PNG, JPEG or WebP (up to 32 MiB and 50 megapixels). Drag inside the art window to reposition it, or use the Scale, X, Y and Angle controls. With the canvas focused, the arrow keys nudge by one native pixel (Shift for ten).
-4. Enter a name and optional subtitle. Choose a rarity and finish. Use **Collection** to enter custom collection and subcollection names, series, edition and comma-separated tags. **Text placement** lets you override alignment, size and offsets within the template’s safe areas.
-5. Click **Export PNG**. The editor renders at native size (1,500 × 2,100 for the temporary kit) and validates the metadata and decoded image before downloading. A transparent window or artwork gaps remain transparent. Guides, editor themes and finish preview never change the exported pixels.
+1. [Download the repository ZIP](https://github.com/okthisisitright/relis/archive/refs/heads/main.zip), extract it, and double-click `relisstudio/index.html`. Keep the folder together. No installation, account, server or network is required.
+2. Select **R, HR, SR, SSR, UR, Pie (π), Xross,** or **Infinity** under **Category**. This selects the entire supplied frame, including any artwork already built into its corners. There is no extra rarity emblem or finish layer.
+3. Drop a PNG, JPEG or WebP into the preview, or click **Choose file**. Drag artwork inside the window or adjust Scale, X, Y and Angle. The category can be changed without discarding your artwork or name.
+4. Enter **Card name**. Studio removes the template’s printed `[PLACEHOLDER]` and centers the name in that frame’s own plate. The full name is saved in metadata even if a particularly long name needs an ellipsis on the card.
+5. **Export PNG** writes the selected frame’s native dimensions and embeds verified `relis.card` metadata, including the selected category. The clouds, checkerboard and guides never appear in the PNG.
 
-The **Night / Paper** button switches themes. Preview zoom is relative to Fit and does not alter output dimensions. **Reset position** returns artwork to centered cover scale with no rotation. **Reset composition** clears the draft to template defaults without changing its ID; Undo can restore it.
+**Output → Save project** writes an editable `.relis` file with the original artwork bytes, category, transform and card ID; **Open project** restores it. **Verify PNG** checks an existing image, without modifying it. **New card** creates a new identity and can carry the selected category. Only the theme preference may use browser storage; projects are not autosaved.
 
-## Projects and repeated creation
+Artwork nudge: arrow keys with the canvas focused; Shift for ten pixels. Undo/redo: Ctrl/⌘+Z or Ctrl/⌘+Shift+Z. Open/save project: Ctrl/⌘+O or Ctrl/⌘+S. The previous [proof-kit revision](https://github.com/okthisisitright/relis/tree/2bf67904a9ac2e9e09e346cd8ba0bb5273b36c1b/relisstudio) remains available to open drafts created with that prototype.
 
-- **Output → Save project** exports a `.relis` file with the original uploaded artwork bytes, fields, transforms and card identity. It also saves unnamed drafts. **Open project** loads it without a database. Keep the project file if you want to edit the card again; the flattened PNG cannot restore its layers.
-- **New card** starts a distinct card with a fresh ID and timestamp. With **Keep collection, rarity, finish and text layout** checked, it retains filing fields (including tags), rarity, finish and text layout, while clearing artwork, name, subtitle and art transform. Turn it off for a clean draft.
-- **Undo/Redo** supports up to 40 operations, including artwork changes, project opens, resets and card creation. The oldest edits can roll off sooner when working with many large images. Keyboard shortcuts: `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z` (or `Ctrl/⌘+Y`), `Ctrl/⌘+O` to open, and `Ctrl/⌘+S` to save the project. The editor does not autosave; only the optional theme preference may use browser storage.
-- **Output → Verify PNG** opens an existing PNG and checks checksums, Relis metadata and image decoding. Verification does not modify the file.
-
-## Customize or verify
-
-- [Replace the temporary frame and emblems](docs/assets.md)
-- [Metadata schema and future Android import behavior](docs/metadata.md)
-- [Machine-readable JSON schema](docs/relis.card.v1.schema.json)
-- [Design system](DESIGN.md) · [Developer verification](docs/testing.md) · [Font notices](assets/FONT-NOTICES.md)
+[Frame geometry and asset replacement](docs/assets.md) · [PNG metadata contract](docs/metadata.md) · [Verification](docs/testing.md)

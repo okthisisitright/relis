@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en" data-theme="night">
+<html lang="en" data-theme="stormglass">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="dark light">
   <title>Relis Studio — Offline card editor</title>
   <link rel="stylesheet" href="assets/fonts.css">
@@ -11,7 +11,17 @@
   <script defer src="engine/png.js"></script>
   <script defer src="engine/compositor.js"></script>
   <script defer src="engine/project.js"></script>
-  <script defer src="assets/temporary-kit.js"></script>
+  <script defer src="assets/sample-art.js"></script>
+  <script defer src="assets/frames/r.js"></script>
+  <script defer src="assets/frames/hr.js"></script>
+  <script defer src="assets/frames/sr.js"></script>
+  <script defer src="assets/frames/ssr.js"></script>
+  <script defer src="assets/frames/ur.js"></script>
+  <script defer src="assets/frames/pie.js"></script>
+  <script defer src="assets/frames/xross.js"></script>
+  <script defer src="assets/frames/infinity.js"></script>
+  <script defer src="assets/frames/logo.js"></script>
+  <script defer src="assets/category-kit.js"></script>
   <script defer src="studio.js"></script>
 </head>
 <body>
@@ -35,13 +45,13 @@
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
   </svg>
   <header class="toolbar">
-    <div class="brand"><svg class="icon brand-logo"><use href="#i-logo"/></svg><h1>Relis Studio</h1><span class="brand-caption micro">Local workspace</span></div>
+    <div class="brand"><h1><span class="sr-only">Relis Studio</span><img id="brand-logo" alt="" width="88" height="44"><span aria-hidden="true" class="studio-label">Studio</span></h1><span class="brand-caption micro">Local workspace</span></div>
     <div class="history" aria-label="Edit history">
       <button id="undo" class="button icon-only" type="button" title="Undo (Ctrl/⌘ Z)" aria-label="Undo" disabled><svg class="icon"><use href="#i-undo"/></svg></button>
       <button id="redo" class="button icon-only" type="button" title="Redo (Ctrl/⌘ Shift Z)" aria-label="Redo" disabled><svg class="icon"><use href="#i-redo"/></svg></button>
     </div>
     <div class="toolbar-actions">
-      <button id="theme" class="button" type="button" aria-label="Switch to Paper theme" title="Switch theme"><svg class="icon"><use id="theme-icon" href="#i-moon"/></svg><span id="theme-label">Night</span></button>
+      <button id="theme" class="button" type="button" aria-label="Switch to Paper theme" title="Switch theme"><svg class="icon"><use id="theme-icon" href="#i-moon"/></svg><span id="theme-label">Stormglass</span></button>
       <button id="open" class="button" type="button" title="Open editable project (Ctrl/⌘ O)"><svg class="icon"><use href="#i-folder"/></svg><span>Open project</span></button>
       <button id="export" class="button primary" type="button" data-lock disabled><svg class="icon"><use href="#i-export"/></svg><span>Export PNG</span></button>
     </div>
@@ -71,18 +81,20 @@
           <button id="guides" class="button" type="button" aria-pressed="true" title="Show or hide canvas guides" data-lock disabled><svg class="icon"><use href="#i-grid"/></svg>Guides</button>
         </div>
       </div>
-      <footer class="preview-footer"><span id="dimensions" class="numbers">—</span><span id="template-label">Universal frame / Temporary kit</span><span id="canvas-help" class="canvas-help">Drag artwork to position</span></footer>
+      <footer class="preview-footer"><span id="dimensions" class="numbers">—</span><span id="template-label">Relis frame</span><span id="canvas-help" class="canvas-help">Drag artwork to position</span></footer>
     </section>
 
     <aside class="inspector" aria-labelledby="inspector-title">
       <header class="inspector-heading"><h2 id="inspector-title">Composition</h2><button id="new-card" class="button" type="button" data-lock disabled><svg class="icon"><use href="#i-plus"/></svg>New card</button></header>
       <div class="tabs" role="tablist" aria-label="Composition settings">
         <button id="design-tab" role="tab" aria-controls="design-panel" aria-selected="true" type="button">Design</button>
-        <button id="collection-tab" role="tab" aria-controls="collection-panel" aria-selected="false" tabindex="-1" type="button">Collection</button>
         <button id="output-tab" role="tab" aria-controls="output-panel" aria-selected="false" tabindex="-1" type="button">Output</button>
       </div>
       <div class="inspector-scroll" id="inspector-scroll">
         <div role="tabpanel" id="design-panel" aria-labelledby="design-tab">
+          <section class="setting category-setting" aria-labelledby="rarity-title"><div class="section-heading"><h3 id="rarity-title">Category</h3><span class="note">Full card frame</span></div>
+            <div id="rarities" class="rarities" role="radiogroup" aria-labelledby="rarity-title"></div>
+          </section>
           <section class="setting" aria-labelledby="art-title">
             <div class="section-heading"><h3 id="art-title">Artwork</h3><button id="reset-art" class="text-button" type="button" title="Reset artwork transform" data-lock disabled><svg class="icon"><use href="#i-reset"/></svg>Reset position</button></div>
             <div class="art-file" id="art-file">
@@ -103,45 +115,19 @@
             </fieldset>
           </section>
           <section class="setting" aria-labelledby="text-title">
-            <div class="section-heading"><h3 id="text-title">Card text</h3><span class="note">Name required</span></div>
+            <div class="section-heading"><h3 id="text-title">Nameplate</h3><span class="note">Required</span></div>
             <label class="inline-field" for="field-name"><span>Card name</span><input id="field-name" type="text" maxlength="160" placeholder="Name this card" required aria-describedby="name-error"></label>
             <p id="name-error" class="error" role="alert" hidden></p>
-            <label class="inline-field" for="field-description"><span>Subtitle</span><input id="field-description" type="text" maxlength="240" placeholder="Optional"></label>
-            <details id="type-options"><summary>Text placement <svg class="icon"><use href="#i-chevron"/></svg></summary>
-              <div class="type-grid">
-                <label class="field"><span>Alignment</span><select id="type-align"><option value="template">Template</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
-                <label class="field"><span>Size (%)</span><input id="type-size" type="number" min="60" max="130" value="100" step="1"></label>
-                <label class="field"><span>Offset X (px)</span><input id="type-x" type="number" min="-250" max="250" value="0" step="1"></label>
-                <label class="field"><span>Offset Y (px)</span><input id="type-y" type="number" min="0" max="150" value="0" step="1"></label>
-              </div><p class="hint">Both lines stay inside the template’s safe areas.</p>
-            </details>
+            <p class="hint name-hint">Your name is fitted to the plate on the selected frame.</p>
           </section>
-          <section class="setting" aria-labelledby="rarity-title"><div class="section-heading"><h3 id="rarity-title">Rarity</h3></div>
-            <div id="rarities" class="rarities" role="radiogroup" aria-labelledby="rarity-title"></div>
-            <p class="selection-line"><strong id="rarity-name">—</strong><span id="rarity-id" class="numbers"></span></p>
-          </section>
-          <section class="setting" aria-labelledby="finish-title"><div class="section-heading"><h3 id="finish-title">Surface</h3></div>
-            <div class="finish-row"><div id="finishes" class="finishes" role="radiogroup" aria-labelledby="finish-title"></div><label class="toggle-label" title="Preview finish effects without exporting them"><svg class="icon"><use href="#i-eye"/></svg><span>Preview</span><input id="finish-preview" class="toggle" type="checkbox"></label></div>
-            <p id="finish-note" class="hint">Finish is recorded as metadata; the effect is preview-only.</p>
-          </section>
-        </div>
-        <div role="tabpanel" id="collection-panel" aria-labelledby="collection-tab" hidden>
-          <section class="setting"><div class="section-heading"><h3>Organize this card</h3></div><p class="hint intro">Use any collection name. Leave it blank to file this card under Unfiled.</p>
-            <label class="field"><span>Collection</span><input id="field-collection" type="text" maxlength="100" placeholder="e.g. Signal Atlas"></label>
-            <label class="field"><span>Subcollection</span><input id="field-subcollection" type="text" maxlength="100" placeholder="e.g. Western Range"></label>
-            <div class="field-pair"><label class="field"><span>Series</span><input id="field-series" type="text" maxlength="100" placeholder="Optional"></label><label class="field"><span>Edition</span><input id="field-edition" type="text" maxlength="100" placeholder="Optional"></label></div>
-            <label class="field"><span>Tags</span><input id="field-tags" type="text" maxlength="1000" placeholder="mountains, screenprint" aria-describedby="tags-help tags-error"></label>
-            <p id="tags-help" class="hint">Separate tags with commas.</p><p id="tags-error" class="error" role="alert" hidden></p>
-          </section>
-          <section class="setting"><div class="section-heading"><h3>Collection path</h3></div><p id="collection-path" class="collection-path">Unfiled</p></section>
         </div>
         <div role="tabpanel" id="output-panel" aria-labelledby="output-tab" hidden>
           <section class="setting"><div class="section-heading"><h3>Deliverables</h3></div>
             <div class="action-row"><div><strong>Editable project</strong><p class="hint">Original artwork, settings and card ID.</p></div><button id="save-project" class="button" type="button" data-lock disabled><svg class="icon"><use href="#i-file"/></svg>Save project</button></div>
             <div class="action-row"><div><strong>Relis PNG</strong><p class="hint">Native resolution with embedded card data.</p></div><button id="inspect-png" class="button" type="button" data-lock disabled>Verify PNG</button></div>
           </section>
-          <section class="setting"><div class="section-heading"><h3>Card identity</h3></div><dl class="identity"><div><dt>Card ID</dt><dd id="card-id">—</dd></div><div><dt>Template</dt><dd id="template-version">—</dd></div><div><dt>Finish ID</dt><dd id="finish-id">—</dd></div><div><dt>Created (UTC)</dt><dd id="created-at">—</dd></div></dl></section>
-          <section class="setting"><div class="section-heading"><h3>Reset composition</h3></div><p class="hint intro">Reset the layout, labels and artwork without assigning a new card ID. Undo restores the current draft.</p><button id="reset-card" class="button" type="button" data-lock disabled><svg class="icon"><use href="#i-reset"/></svg>Reset composition</button></section>
+          <section class="setting"><div class="section-heading"><h3>Card identity</h3></div><dl class="identity"><div><dt>Card ID</dt><dd id="card-id">—</dd></div><div><dt>Template</dt><dd id="template-version">—</dd></div><div><dt>Category</dt><dd id="category-id">—</dd></div><div><dt>Created (UTC)</dt><dd id="created-at">—</dd></div></dl></section>
+          <section class="setting"><div class="section-heading"><h3>Reset composition</h3></div><p class="hint intro">Clear the name and artwork without assigning a new card ID. Undo restores the current draft.</p><button id="reset-card" class="button" type="button" data-lock disabled><svg class="icon"><use href="#i-reset"/></svg>Reset composition</button></section>
         </div>
       </div>
     </aside>
@@ -155,7 +141,7 @@
   <dialog id="new-dialog" aria-labelledby="new-title">
     <form method="dialog" class="dialog-form"><div class="section-heading"><h2 id="new-title">New card</h2><button class="button icon-only bare" value="cancel" aria-label="Close" autofocus><svg class="icon"><use href="#i-close"/></svg></button></div>
       <p id="new-copy">Start a distinct card with a new ID and empty artwork and text.</p>
-      <label class="check-line"><input id="carry" type="checkbox" checked> Keep collection, rarity, finish and text layout</label>
+      <label class="check-line"><input id="carry" type="checkbox" checked> Keep selected category</label>
       <div class="dialog-actions"><button class="button" value="cancel">Cancel</button><button class="button primary" value="new">Create card</button></div>
     </form>
   </dialog>

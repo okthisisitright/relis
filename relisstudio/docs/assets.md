@@ -1,34 +1,16 @@
-# Replace the temporary kit
+# Relis category assets
 
-`assets/temporary-kit.js` is the only file containing the original temporary frame, emblems and sample art. It exports the editable manifest as `globalThis.RelisTemplate`. To preserve a working backup, create `assets/production-kit.js` with your own `globalThis.RelisTemplate = { … }`, and change the corresponding script tag in `index.html` to load it before `studio.js`. No renderer changes or build tools are needed.
+The source images are the eight supplied full-frame WebPs. The small header wordmark is resized from the supplied transparent holographic logo. The eight frame files are embedded byte-for-byte in `assets/frames/*.js`; the wrapper prevents browsers from tainting the canvas on `file://`. `assets/stormglass.webp` is a workspace-only cloud texture.
 
-## Embed your files for `file://`
+## What the compositor does
 
-Export the frame as a true transparent PNG at native output size. Its art window and any open corners should have alpha, not a drawn checkerboard. Export emblems separately with alpha (PNG or WebP). Assets must be embedded data URLs; drawing sibling `file://` image URLs onto Canvas is not origin-clean in common browsers. There are no fetches at runtime.
+- The manifest at `assets/category-kit.js` declares each frame’s native pixels, category ID and geometry. It does not create separate corner emblems. R and Xross have 1,121 × 1,403 canvases; the other six use 1,122 × 1,402.
+- The renderer derives the artwork window from the connected transparent interior, away from the outer border and below each frame’s upper ornaments. Small edge overlap lets the native translucent outline composite over the artwork. Isolated transparent decorations and outside corners are not filled.
+- Each frame’s `nameplate.patch` covers only its baked placeholder. The production kit uses the original near-white plate color; HR also has a fitted underlay to restore the otherwise transparent silver plate, beneath its original ornament.
+- `text.name.box` holds the centered single-line name. It automatically scales down to a minimum and then uses an ellipsis if needed. Neither the preview’s zoom nor its theme affects export.
 
-To turn an asset into a data URL once during integration, use `node tools/asset-url.cjs path/to/frame.png` and paste the printed value into the manifest. Optional WebP, JPEG, self-contained SVG, and WOFF/WOFF2/TTF/OTF fonts work the same way. SVGs must have explicit size and should not reference other files. The command is a developer convenience, not required to run Studio.
+## Replacing a frame
 
-## Manifest fields
+Use a WebP with a true alpha cutout. Match the original native dimensions or update the manifest. From `relisstudio/`, run `node tools/bundle-frames.cjs /path/to/assets` once to rebuild the local script wrappers. The source folder must contain `R.webp`, `HR.webp`, `SR.webp`, `SSR.webp`, `UR.webp`, `Pie.webp`, `Xcross.webp`, `Infinity.webp`, and `logo.webp`. No command is needed to use the finished editor.
 
-All renderer coordinates are native pixels measured from the top-left. A frame and optional raster mask must match the declared native dimensions (maximum 4,096 per axis).
-
-| Setting | Meaning |
-| --- | --- |
-| `version`, `label`, `kitLabel` | Stable template revision ID, frame label and optional kit label. Use a new `version` if geometry, resolution or referenced IDs change; retain the old kit alongside old projects. |
-| `width`, `height`, `frame` | Output dimensions and embedded frame image. Every rarity uses this single frame. |
-| `artwork.bounds` | `{x, y, width, height}`. Defines the center and default aspect-preserving cover crop. |
-| `artwork.path` | Optional SVG path string (`M … Z`) in native coordinates; defaults to the artwork bounds rectangle. `fillRule` may be `nonzero` or `evenodd`. |
-| `artwork.alphaMask` | Optional embedded full-size PNG/WebP mask. Alpha limits the artwork, not the frame or emblem. Opaque black and opaque white both reveal artwork; zero alpha hides it. If supplied, path and alpha mask intersect. |
-| `text.name`, `text.description` | Each defines `box`, `family` (CSS font list), `size`, `minSize`, `weight`, `align`, `lines`, `color` and optional `padding` and `lineHeight`. Use distinct safe boxes for name/subtitle and leave space for the emblem. The renderer wraps, shrinks, and only then applies an ellipsis if a visual line cannot fit. PNG metadata still contains the full text. |
-| `text.mark` | Optional fixed imprint, e.g. a brand or template label; same type settings plus `value`. |
-| `fonts` | Optional array of `{family, source, weight, style}` FontFace definitions (embedded font data URLs). Bundle appropriate font coverage for your target writing systems if consistent glyphs are required across OSes. |
-| `emblem` | Native pixel box `{x,y,width,height}`. Each emblem is fitted inside it without distortion. |
-| `rarities` | Array of `{id,name,order,emblem,defaultFinish}`. `order` sorts the picker; each `defaultFinish` must exist in `finishes`. Changing rarity follows the new default if the current finish is the old default; other finish choices are retained. |
-| `finishes` | Array of `{id,name,description,palette}`. `palette` contains CSS colors for the optional pointer-driven proofing overlay, or `[]` for no overlay. The PNG contains only the finish ID, not the overlay. |
-| `sample` | Optional embedded image and starting fields. Remove it in a production kit to start on a blank card. |
-
-All identifiers use lowercase ASCII letters, digits, and internal `.`, `_`, `-`, up to 96 characters, starting with a letter or digit. Use existing rarity/finish IDs for the same semantic values. Names and ordering can change without affecting how the mobile app imports older cards.
-
-## Replacement checklist
-
-Open `index.html` with networking disabled. In the preview, move a contrasting artwork across every edge and inspect the fully transparent corners. Export every emblem against the same frame. Test an image with transparent pixels and a long, non-Latin name. Use **Verify PNG** to confirm the new template version and dimensions. Save a `.relis` project, close the browser, reopen the same kit and open the project file.
+Adjust `windowBottom`, the placeholder patch and the safe text box to match the replacement. If the new plate is already blank, configure a negligible patch in the flat plate area instead of removing meaningful pixels. Use a new template version if the identity or geometry contract changes, and keep the old release for its saved projects. Retest blank and populated names, transparent art, and export at native dimensions.
